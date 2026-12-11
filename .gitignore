@@ -1,0 +1,25 @@
+# 敏感与生成物
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# rss-library 生成物与本地配置
+rss-library/reports/
+rss-library/opml/
+rss-library/backup/
+rss-library/config/config.*.json
+
+# 证书与密钥（安全兜底）
+*.pem
+*.key
+*.crt
+*.p12

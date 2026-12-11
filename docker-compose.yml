@@ -1,0 +1,100 @@
+services:
+  # ─── RSSHub ───
+  rsshub:
+    image: diygod/rsshub:latest
+    container_name: rsshub
+    restart: unless-stopped
+    ports:
+      - "1200:1200"
+    networks:
+      - rss-network
+    environment:
+      # 缓存配置（内存缓存，无需 Redis）
+      - CACHE_TYPE=memory
+      # 缓存过期时间（秒）
+      - CACHE_EXPIRE=300
+      # 响应超时
+      - REQUEST_TIMEOUT=15000
+      # 请求 UA
+      - UA=RSSHub/1.0
+      # Node.js 内存限制（防止 OOM）
+      - NODE_OPTIONS=--max-old-space-size=512
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:1200/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ─── FreshRSS ───
+  freshrss:
+    image: freshrss/freshrss:latest
+    container_name: freshrss
+    restart: unless-stopped
+    ports:
+      - "6273:80"
+    networks:
+      - rss-network
+    environment:
+      # 时区
+      - TZ=Asia/Shanghai
+      # 运行环境
+      - FRESHRSS_ENV=production
+      # 更新频率：每小时的第3和第33分钟各执行一次
+      - CRON_MIN=3,33
+    volumes:
+      # 持久化数据（SQLite 库、配置等）
+      - freshrss_data:/var/www/FreshRSS/data
+      # 扩展/主题
+      - freshrss_extensions:/var/www/FreshRSS/extensions
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/i/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ─── Nginx 反代 ───
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - rss-network
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./rss-library/reports:/var/www/dashboard:ro
+      - ./rss-library/opml:/var/www/rss:ro
+    depends_on:
+      - rsshub
+      - freshrss
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  rss-network:
+    driver: bridge
+    name: rss-network
+
+volumes:
+  freshrss_data:
+    name: freshrss_data
+  freshrss_extensions:
+    name: freshrss_extensions
